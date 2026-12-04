@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Motor V12</title>
+<meta name="theme-color" content="#141517">
+<meta name="description" content="Sonido de V12 atmosférico sintetizado en tiempo real para coches eléctricos e híbridos.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Motor V12">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#141517;--panel:#1d1f22;--line:#33363b;--ink:#efebe4;--dim:#9b978f;--red:#e3321f;--amber:#e9a23b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{min-height:100%;max-width:1100px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) max(16px,4vw,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,4vw,env(safe-area-inset-left))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:700 34px/1.05 "Barlow Condensed",sans-serif;margin:0;letter-spacing:-.01em}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:8px 14px;min-height:40px;border-radius:7px;cursor:pointer;color:var(--dim);flex:1}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+#warn{display:grid;gap:6px;margin-top:10px}
+#warn:empty{display:none}
+.w{border-radius:10px;padding:9px 12px;font-size:14px;line-height:1.35;border:1px solid}
+.w.err{background:#3a1612;border-color:#7a2a20;color:#ffd9d2}
+.w.info{background:#2c2414;border-color:#5f4a1e;color:#f6e3bd}
+.main{display:grid;gap:16px;margin-top:12px}
+@media(min-width:760px){.main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
+.tach{background:radial-gradient(circle at 50% 55%,#202226,#111214 70%);border:1px solid var(--line);border-radius:18px;padding:8px;display:grid;place-items:center}
+.tach svg{width:100%;max-height:52vh;display:block}
+.tick{stroke:var(--ink);stroke-width:2}
+.tick.s{stroke:var(--dim);stroke-width:1}
+.num{fill:var(--ink);font:600 15px "Barlow Condensed",sans-serif;text-anchor:middle}
+.gear{fill:var(--ink);font:700 78px "Barlow Condensed",sans-serif;text-anchor:middle}
+.spd{fill:var(--ink);font:600 26px "Barlow Condensed",sans-serif;text-anchor:middle}
+.unit{fill:var(--dim);font:400 13px Barlow,sans-serif;text-anchor:middle}
+.ctl{display:grid;gap:12px;align-content:start}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:48px;padding:10px 18px;cursor:pointer;font-weight:600}
+.btn:focus-visible,.pedal:focus-visible,.seg button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#go{background:var(--ink);color:var(--bg);flex:1;font-size:18px;min-height:56px}
+#go.on{background:var(--red);color:#fff;border-color:var(--red)}
+.pedals{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:10px}
+.pedal{position:relative;border:1px solid var(--line);border-radius:16px;background:repeating-linear-gradient(0deg,#25282c 0 6px,#1b1d20 6px 12px);min-height:190px;cursor:pointer;touch-action:none;overflow:hidden;display:grid;place-items:end center;padding:12px;font-weight:600}
+.pedal .fill{position:absolute;inset:auto 0 0 0;height:0;background:linear-gradient(#e3321f,#a8200f);opacity:.85}
+.pedal span{position:relative;text-align:center}
+.pedal small{display:block;font-weight:400;color:var(--dim);font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px}
+.card h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.01em}
+.hint{font-size:14px;color:var(--dim);margin:0}
+.hint b{color:var(--ink);font-weight:600}
+.sl{display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;align-items:center;gap:10px}
+.sl output{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--red);height:44px}
+.tog{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.tog input{width:20px;height:20px;accent-color:var(--red)}
+.read{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:14px}
+.read div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}
+.read span:first-child{color:var(--dim)}
+.read span:last-child{font-variant-numeric:tabular-nums}
+.bar{height:12px;border-radius:6px;background:#26292d;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a8200f,#e3321f)}
+.ok{color:#8fd18a}.no{color:var(--amber)}
+#stat{font-size:14px;color:var(--dim);min-height:1.5em;margin:0}
+details.card summary{cursor:pointer;font:700 20px/1.1 "Barlow Condensed",sans-serif;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:32px}
+details.card summary::after{content:"+";color:var(--dim);font-size:24px}
+details[open].card summary::after{content:"–"}
+.slot{display:grid;grid-template-columns:5.5em minmax(0,1fr) 5.2em auto;gap:8px;align-items:center;font-size:14px}
+.slot .fn{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot input[type=number]{width:100%;background:#141517;border:1px solid var(--line);border-radius:8px;padding:8px 6px;min-height:40px}
+.slot label.btn,.slot button{min-height:40px;padding:6px 10px;font-size:14px}
+.slot input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+#install{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>Motor V12</h1>
+  <div class="seg" role="group" aria-label="Modo">
+    <button id="mTest" aria-pressed="true">Prueba</button>
+    <button id="mCar" aria-pressed="false">Coche</button>
+  </div>
+</header>
+<div id="warn" aria-live="polite"></div>
+<div class="main">
+  <div class="tach">
+    <svg id="tach" viewBox="0 0 300 232" aria-label="Cuentarrevoluciones">
+      <g id="ticks"></g>
+      <path id="arcR" fill="none" stroke="#e3321f" stroke-width="7"/>
+      <path id="arcL" fill="none" stroke="#efebe4" stroke-opacity=".18" stroke-width="7"/>
+      <path id="arcV" fill="none" stroke="#efebe4" stroke-width="7"/>
+      <text class="gear" id="gear" x="150" y="140">–</text>
+      <text class="spd" id="spd" x="150" y="176">0</text>
+      <text class="unit" x="150" y="194">km/h</text>
+      <text class="unit" id="rpmT" x="150" y="226">0 rpm</text>
+      <g id="needle"><line x1="150" y1="122" x2="150" y2="24" stroke="#e3321f" stroke-width="3.5" stroke-linecap="round"/><circle cx="150" cy="122" r="8" fill="#e3321f"/></g>
+    </svg>
+  </div>
+
+  <div class="ctl">
+    <div class="row"><button class="btn" id="go">Arrancar motor</button></div>
+    <p id="stat">Pulsa Arrancar motor y mantén el acelerador. Sonido V12 sintetizado en tiempo real.</p>
+
+    <!-- MODO PRUEBA -->
+    <div class="pedals" id="pedals">
+      <div class="pedal" id="brake" tabindex="0" role="button" aria-label="Freno"><div class="fill"></div><span>Freno<small>tecla B</small></span></div>
+      <div class="pedal" id="gas" tabindex="0" role="button" aria-label="Acelerador"><div class="fill" id="gasFill"></div><span>Acelerador<small>Más arriba, más gas · tecla espacio</small></span></div>
+    </div>
+
+    <!-- MODO COCHE -->
+    <section class="card" id="carCard" hidden>
+      <h2>Modo coche</h2>
+      <p class="hint">Móvil <b>fijo en el soporte</b>. Con el coche parado pulsa <b>Calibrar</b>. Después arranca suave: los primeros metros aprende solo hacia dónde es "adelante".</p>
+      <div class="row">
+        <button class="btn" id="cal" style="flex:1">Calibrar (coche parado)</button>
+      </div>
+      <label class="sl" for="sens">Sensibilidad <input type="range" id="sens" min="1" max="10" step="0.5" value="6"><output id="sensO">6</output></label>
+      <p class="hint" id="sensHint">Para modo eléctrico: 6–8. Si ruge solo con baches, bájala.</p>
+      <div>
+        <div class="row" style="justify-content:space-between;font-size:14px"><span style="color:var(--dim)">Pedal estimado</span><span id="pedO">0 %</span></div>
+        <div class="bar"><i id="pedBar"></i></div>
+      </div>
+      <div class="read">
+        <div><span>Calibración</span><span id="rCal" class="no">no</span></div>
+        <div><span>Adelante</span><span id="rFwd" class="no">sin aprender</span></div>
+        <div><span>Acel. long.</span><span id="rLon">–</span></div>
+        <div><span>Acel. lateral</span><span id="rLat">–</span></div>
+        <div><span>GPS</span><span id="rGps" class="no">esperando</span></div>
+        <div><span>Sensores</span><span id="rMot" class="no">esperando</span></div>
+      </div>
+    </section>
+
+    <!-- SONIDO -->
+    <section class="card">
+      <h2>Sonido</h2>
+      <label class="sl" for="vol">Volumen <input type="range" id="vol" min="0" max="100" value="75"><output id="volO">75</output></label>
+      <label class="tog" for="mix"><input type="checkbox" id="mix" checked> Mezclar con mi música (Spotify, CarPlay)</label>
+      <div class="seg" role="group" aria-label="Fuente del sonido">
+        <button id="srcSyn" aria-pressed="true">Sintetizado</button>
+        <button id="srcSmp" aria-pressed="false">Mis grabaciones</button>
+      </div>
+      <label class="sl" for="pops">Petardeo <input type="range" id="pops" min="0" max="100" value="60"><output id="popsO">60</output></label>
+      <div class="row" style="font-size:14px;gap:8px"><span style="color:var(--dim)">Válvula de escape</span>
+        <div class="seg" role="group" aria-label="Válvula de escape" style="flex:1">
+          <button data-v="0" aria-pressed="true">Auto</button><button data-v="1" aria-pressed="false">Abierta</button><button data-v="2" aria-pressed="false">Cerrada</button>
+        </div>
+      </div>
+    </section>
+
+    <details class="card" id="recCard">
+      <summary>Grabaciones propias</summary>
+      <p class="hint">Si quieres el sonido de un motor <b>real</b>, carga tus propias grabaciones (o audios con licencia libre CC0). Lo ideal: 3–6 s a vueltas constantes, sin música ni viento, a ralentí, a medio régimen y alto. La app las repite en bucle, les sube el tono con las rpm y mezcla entre ellas. El petardeo y el crack del cambio se siguen sintetizando encima. Se guardan en este móvil.</p>
+      <div id="slots"></div>
+      <p class="hint" id="recStat"></p>
+    </details>
+
+    <section class="card" id="install">
+      <h2>Pantalla completa</h2>
+      <p class="hint" id="installTxt"></p>
+      <button class="btn" id="installBtn" hidden>Instalar app</button>
+    </section>
+  </div>
+</div>
+</div>
+
+<script src="synth.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+/* ---------- ajustes guardados ---------- */
+const SET = Object.assign({ vol: 75, mix: true, sens: 6, pops: 60, valve: 0, src: 'syn', mode: 'test', cal: null, fwd: null, slotRpm: [1000, 4500, 8000] }, JSON.parse(localStorage.getItem('v12set') || '{}'));
+const save = () => { try { localStorage.setItem('v12set', JSON.stringify(SET)) } catch (e) {} };
+
+/* ---------- avisos en pantalla ---------- */
+const warns = new Map();
+function warn(key, msg, kind = 'err') { warns.set(key, { msg, kind }); renderWarn(); }
+function unwarn(key) { if (warns.delete(key)) renderWarn(); }
+function renderWarn() { $('warn').innerHTML = ''; for (const [, w] of warns) { const d = document.createElement('div'); d.className = 'w ' + w.kind; d.textContent = w.msg; $('warn').append(d); } }
+const stat = t => { $('stat').textContent = t };
+
+/* ---------- motor (cambios y vueltas) ---------- */
+// K = rpm por km/h en cada una de las 7 marchas. IDLE ralentí, RED corte.
+const K = [94, 66, 50, 40, 33, 28, 24.3], IDLE = 950, RED = 8500, MAX = 9000;
+const st = { v: 0, g: 0, rpm: 0, thr: 0, cut: 0, blip: 0, lim: 0, limT: 0, cool: 0, on: false, mode: 'test', gasT: 0, brk: 0, shiftEv: false };
+
+/* ---------- cuentarrevoluciones ---------- */
+const CX = 150, CY = 122, R = 104;
+const ang = r => (135 + Math.min(r, MAX) / MAX * 270) * Math.PI / 180;
+const pt = (a, rad) => [CX + rad * Math.cos(a), CY + rad * Math.sin(a)];
+const arc = (r0, r1, rad) => { const [a, b] = pt(ang(r0), rad), [c, d] = pt(ang(r1), rad); const big = (ang(r1) - ang(r0)) > Math.PI ? 1 : 0; return `M${a.toFixed(1)} ${b.toFixed(1)}A${rad} ${rad} 0 ${big} 1 ${c.toFixed(1)} ${d.toFixed(1)}` };
+{
+  let h = '';
+  for (let r = 0; r <= MAX; r += 500) { const a = ang(r), maj = r % 1000 === 0; const [x1, y1] = pt(a, R - 12), [x2, y2] = pt(a, maj ? R - 24 : R - 18); h += `<line class="tick${maj ? '' : ' s'}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; if (maj) { const [tx, ty] = pt(a, R - 36); h += `<text class="num" x="${tx.toFixed(1)}" y="${(ty + 5).toFixed(1)}">${r / 1000}</text>` } }
+  $('ticks').innerHTML = h; $('arcR').setAttribute('d', arc(8000, MAX, R)); $('arcL').setAttribute('d', arc(0, 8000, R));
+}
+function drawTach() {
+  $('needle').setAttribute('transform', `rotate(${(135 + Math.min(st.rpm, MAX) / MAX * 270 + 90).toFixed(2)} ${CX} ${CY})`);
+  $('arcV').setAttribute('d', st.rpm > 60 ? arc(0, Math.min(st.rpm, 8000), R) : '');
+  $('gear').textContent = st.on ? (st.v < 1 && st.thr < 0.05 ? 'N' : String(st.g + 1)) : '–';
+  $('spd').textContent = Math.round(st.v);
+  $('rpmT').textContent = Math.round(st.rpm / 50) * 50 + ' rpm';
+  $('gasFill').style.height = (st.thr * 100).toFixed(0) + '%';
+  $('brake').querySelector('.fill').style.height = (st.brk * 100) + '%';
+}
+
+/* =================================================================
+   AUDIO
+   ================================================================= */
+let ac = null, node = null, gen = null, master = null, synthBus = null, smpBus = null, smpLP = null, wake = null;
+const AC = window.AudioContext || window.webkitAudioContext;
+
+function setAudioSession() {
+  const want = SET.mix ? 'ambient' : 'playback';
+  if (navigator.audioSession) {
+    try { navigator.audioSession.type = want; unwarn('session'); }
+    catch (e) { warn('session', 'No se pudo configurar la mezcla con tu música (' + e.name + '). Puede que Spotify se pause.', 'info'); }
+  } else if (isIOS) {
+    warn('session', 'Este iOS no permite mezclar el audio web con tu música (hace falta iOS 17 o posterior). Puede que Spotify se pause.', 'info');
+  }
+}
+
+function impulse(ctx, secs) { // pequeña reverberación sintética: da "aire" al sonido
+  const n = Math.round(ctx.sampleRate * secs), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3) * (i < 40 ? i / 40 : 1); }
+  return b;
+}
+
+/* Debe llamarse DENTRO del click (iOS): crea y reanuda el contexto ya. */
+function createContext() {
+  setAudioSession();
+  ac = new AC({ latencyHint: 'interactive' });
+  const p = ac.resume(); // dentro del gesto: desbloquea el audio en iOS
+  ac.onstatechange = onAudioState;
+  return p;
+}
+
+async function buildGraph() {
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 28; hp.Q.value = 0.7;
+  const low = ac.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 120; low.gain.value = 3; // cuerpo grave
+  const pres = ac.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 2600; pres.Q.value = 1; pres.gain.value = 1.5; // presencia
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 3.5; comp.attack.value = 0.004; comp.release.value = 0.15;
+  const verb = ac.createConvolver(); verb.buffer = impulse(ac, 0.35); const wet = ac.createGain(); wet.gain.value = 0.06;
+  master = ac.createGain(); setVolume();
+  synthBus = ac.createGain(); smpBus = ac.createGain(); smpBus.gain.value = 0;
+  smpLP = ac.createBiquadFilter(); smpLP.type = 'lowpass'; smpLP.Q.value = 0.6; smpLP.frequency.value = 4000;
+  synthBus.connect(hp); smpBus.connect(smpLP); smpLP.connect(hp);
+  hp.connect(low); low.connect(pres); pres.connect(comp); pres.connect(verb); verb.connect(wet); wet.connect(comp);
+  comp.connect(master); master.connect(ac.destination);
+  try {
+    if (!ac.audioWorklet) throw new Error('sin AudioWorklet');
+    await ac.audioWorklet.addModule('synth.js');
+    node = new AudioWorkletNode(ac, 'v12', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+  } catch (e) {
+    gen = new V12Synth(ac.sampleRate);
+    node = ac.createScriptProcessor(1024, 1, 2);
+    node.onaudioprocess = ev => gen.process(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1));
+  }
+  node.connect(synthBus);
+  tune({ pops: SET.pops / 100, valveMode: SET.valve });
+}
+function setVolume() { if (master) master.gain.setTargetAtTime(Math.pow(SET.vol / 100, 2) * 1.6, ac.currentTime, 0.05); }
+function post(m) { if (gen) { if (m.p) gen.tune(m.p); if (m.ev === 'shift') gen.shift(); if (m.r != null) gen.set(m.r, m.l, m.c, m.b); } else if (node && node.port) node.port.postMessage(m); }
+function tune(p) { post({ p }); }
+// Para afinar desde la consola: v12.tune({ pops: 1 }) — ver synth.js
+window.v12 = { tune, params: window.V12_PARAMS, state: st };
+
+function onAudioState() {
+  if (!ac) return;
+  if (st.on && ac.state !== 'running') {
+    warn('audio', 'El sistema ha pausado el audio' + (ac.state === 'interrupted' ? ' (llamada, Siri u otra app)' : '') + '. Toca la pantalla para reanudarlo.');
+  } else unwarn('audio');
+}
+function tryResume() { if (ac && st.on && ac.state !== 'running') ac.resume().then(onAudioState, onAudioState); }
+document.addEventListener('pointerdown', tryResume, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && st.on) { tryResume(); keepAwake(); }
+});
+window.addEventListener('pageshow', () => { if (st.on) { tryResume(); keepAwake(); } });
+
+/* ---------- pantalla siempre encendida ---------- */
+async function keepAwake() {
+  if (!('wakeLock' in navigator)) { warn('wake', 'Este navegador no puede mantener la pantalla encendida. En el iPhone: Ajustes › Pantalla y brillo › Bloqueo automático › Nunca.', 'info'); return; }
+  if (wake || document.visibilityState !== 'visible') return;
+  try {
+    wake = await navigator.wakeLock.request('screen');
+    unwarn('wake');
+    wake.addEventListener('release', () => { wake = null; });
+  } catch (e) {
+    wake = null;
+    warn('wake', 'No se pudo mantener la pantalla encendida (' + e.name + '). Pon Bloqueo automático en "Nunca" mientras conduces.', 'info');
+  }
+}
+
+/* =================================================================
+   GRABACIONES PROPIAS (bucles con tono según rpm)
+   ================================================================= */
+const SLOT_NAMES = ['Ralentí', 'Medio', 'Alto'];
+const slots = SLOT_NAMES.map((n, i) => ({ name: n, rpm: SET.slotRpm[i], file: '', data: null, buf: null, src: null, gain: null }));
+const idb = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('v12', 1); r.onupgradeneeded = () => r.result.createObjectStore('samples'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction('samples', mode); const q = fn(t.objectStore('samples')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+  return { get: k => tx('readonly', s => s.get(k)), put: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)) };
+})();
+
+function buildSlotsUI() {
+  const box = $('slots'); box.innerHTML = '';
+  slots.forEach((s, i) => {
+    const row = document.createElement('div'); row.className = 'slot';
+    row.innerHTML = `<span>${s.name}</span><span class="fn">${s.file || 'vacío'}</span>
+      <input type="number" min="500" max="9000" step="100" value="${s.rpm}" aria-label="rpm de la grabación ${s.name}">
+      ${s.file ? '<button class="btn" type="button">Quitar</button>' : `<label class="btn">Cargar<input type="file" accept="audio/*"></label>`}`;
+    row.querySelector('input[type=number]').addEventListener('change', e => { s.rpm = clamp(+e.target.value || 1000, 500, 9000); SET.slotRpm[i] = s.rpm; save(); });
+    const f = row.querySelector('input[type=file]');
+    if (f) f.addEventListener('change', () => loadSlotFile(i, f.files[0]));
+    const del = row.querySelector('button');
+    if (del) del.addEventListener('click', async () => { stopSlot(s); s.file = ''; s.data = null; s.buf = null; try { await idb.del(i) } catch (e) {} buildSlotsUI(); updateRecStat(); });
+    box.append(row);
+  });
+}
+function updateRecStat() {
+  const n = slots.filter(s => s.data).length;
+  $('recStat').textContent = n ? `${n} grabación${n > 1 ? 'es' : ''} cargada${n > 1 ? 's' : ''}.` + (SET.src === 'smp' ? ' Suenan en lugar del sintetizado.' : ' Elige "Mis grabaciones" arriba para oírlas.') : 'Ninguna grabación cargada.';
+  if (SET.src === 'smp' && !n) warn('rec', 'Has elegido "Mis grabaciones" pero no hay ninguna cargada: suena el sintetizado.', 'info'); else unwarn('rec');
+}
+async function decode(data) {
+  const ctx = ac || new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 44100, 44100);
+  return await new Promise((res, rej) => { const p = ctx.decodeAudioData(data.slice(0), res, rej); if (p && p.then) p.then(res, rej); });
+}
+async function loadSlotFile(i, file) {
+  if (!file) return;
+  const s = slots[i];
+  $('recStat').textContent = 'Leyendo ' + file.name + '…';
+  try {
+    const data = await file.arrayBuffer();
+    await decode(data); // comprueba que se puede leer
+    s.data = data; s.file = file.name; s.buf = null;
+    await idb.put(i, { name: file.name, data });
+    unwarn('recload');
+    if (st.on && SET.src === 'smp') await startSamples();
+  } catch (e) {
+    warn('recload', 'No se pudo leer "' + file.name + '". Prueba con un archivo .m4a, .mp3 o .wav.');
+  }
+  buildSlotsUI(); updateRecStat();
+}
+async function loadSlotsFromDB() {
+  for (let i = 0; i < 3; i++) { try { const v = await idb.get(i); if (v) { slots[i].data = v.data; slots[i].file = v.name; } } catch (e) {} }
+  buildSlotsUI(); updateRecStat();
+}
+/* recorta el centro y cruza el final con el principio para que el bucle no "clique" */
+function makeLoop(buf) {
+  const sr = buf.sampleRate, ch = buf.numberOfChannels, len = buf.length;
+  const segLen = Math.min(len, Math.round(sr * 6)), start = Math.floor((len - segLen) / 2);
+  const xf = Math.min(Math.round(sr * 0.25), Math.floor(segLen / 4)), outLen = segLen - xf;
+  const out = ac.createBuffer(Math.min(ch, 2), outLen, sr);
+  let sq = 0;
+  for (let c = 0; c < out.numberOfChannels; c++) {
+    const src = buf.getChannelData(c).subarray(start, start + segLen), d = out.getChannelData(c);
+    for (let i = 0; i < outLen; i++) {
+      if (i < xf) { const t = i / xf; d[i] = src[i] * Math.sqrt(t) + src[outLen + i] * Math.sqrt(1 - t); } else d[i] = src[i];
+      sq += d[i] * d[i];
+    }
+  }
+  const rms = Math.sqrt(sq / (outLen * out.numberOfChannels)) || 1, g = 0.22 / rms;
+  for (let c = 0; c < out.numberOfChannels; c++) { const d = out.getChannelData(c); for (let i = 0; i < outLen; i++) d[i] *= g; }
+  return out;
+}
+function stopSlot(s) { try { s.src && s.src.stop() } catch (e) {} if (s.gain) s.gain.disconnect(); s.src = null; s.gain = null; }
+async function startSamples() {
+  if (!ac) return false;
+  let n = 0;
+  for (const s of slots) {
+    if (!s.data) { stopSlot(s); continue; }
+    if (!s.buf) { try { s.buf = makeLoop(await decode(s.data)); } catch (e) { warn('recload', 'No se pudo decodificar "' + s.file + '".'); continue; } }
+    if (!s.src) {
+      s.gain = ac.createGain(); s.gain.gain.value = 0; s.gain.connect(smpBus);
+      s.src = ac.createBufferSource(); s.src.buffer = s.buf; s.src.loop = true; s.src.connect(s.gain);
+      s.src.start(ac.currentTime, Math.random() * s.buf.duration);
+    }
+    n++;
+  }
+  return n > 0;
+}
+function stopSamples() { slots.forEach(stopSlot); }
+let useSamples = false;
+async function applySource() {
+  useSamples = false;
+  if (st.on && SET.src === 'smp') useSamples = await startSamples();
+  if (!useSamples) stopSamples();
+  if (smpBus) smpBus.gain.setTargetAtTime(useSamples ? 1 : 0, ac.currentTime, 0.1);
+  updateRecStat();
+}
+function updateSamples(rpm, load) {
+  const act = slots.filter(s => s.src).sort((a, b) => a.rpm - b.rpm);
+  if (!act.length) return;
+  const t = ac.currentTime, lr = Math.log(Math.max(rpm, 300));
+  const w = act.map(() => 0);
+  if (act.length === 1 || rpm <= act[0].rpm) w[0] = 1;
+  else if (rpm >= act[act.length - 1].rpm) w[act.length - 1] = 1;
+  else for (let i = 0; i < act.length - 1; i++) if (rpm >= act[i].rpm && rpm < act[i + 1].rpm) {
+    const x = (lr - Math.log(act[i].rpm)) / (Math.log(act[i + 1].rpm) - Math.log(act[i].rpm));
+    w[i] = Math.cos(x * Math.PI / 2); w[i + 1] = Math.sin(x * Math.PI / 2);
+  }
+  const lg = 0.5 + 0.5 * load;
+  act.forEach((s, i) => {
+    s.src.playbackRate.setTargetAtTime(clamp(Math.max(rpm, 300) / s.rpm, 0.25, 4), t, 0.03);
+    s.gain.gain.setTargetAtTime(w[i] * lg, t, 0.04);
+  });
+  smpLP.frequency.setTargetAtTime(1200 + 9000 * Math.pow(load, 0.7) + rpm * 0.4, t, 0.05);
+}
+
+function sendAudio(load, cut) {
+  post({ r: st.rpm, l: load, c: cut, b: useSamples ? 0 : 1 });
+  if (st.shiftEv) { post({ ev: 'shift' }); st.shiftEv = false; }
+  if (useSamples) updateSamples(st.rpm, load);
+}
+
+/* =================================================================
+   SENSORES (modo coche)
+   Ejes del móvil; "g" = vertical (gravedad), "f" = adelante del coche.
+   1) Calibrar: con el coche parado se mide la gravedad → sabemos qué es
+      vertical y quitamos esa componente (baches = sobre todo vertical).
+   2) Adelante: se aprende correlacionando la aceleración horizontal con el
+      cambio de velocidad del GPS (al arrancar y al frenar). Las curvas
+      son laterales y no se correlacionan → no engañan.
+   3) Se filtra (paso bajo ~1.5 Hz), se aguantan los baches, se corrige la
+      deriva del acelerómetro con el GPS y se fusiona la velocidad.
+   4) Pedal = (aceleración + resistencias) / aceleración máxima a esa
+      velocidad (potencia limitada), escalado por la Sensibilidad.
+   ================================================================= */
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scl = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const nrm = a => { const m = Math.hypot(a[0], a[1], a[2]); return m > 1e-6 ? scl(a, 1 / m) : null; };
+const cs = {
+  perm: null, listening: false, lastT: 0, gSlow: null, gCal: SET.cal, f: SET.fwd, fM: SET.fwd ? scl(SET.fwd, 3) : [0, 0, 0], fW: SET.fwd ? 3 : 0,
+  h1: [0, 0, 0], hf: [0, 0, 0], vLP: 0, vEnv: 0, bump: 0, rot: 0, rotSum: 0,
+  axSum: [0, 0, 0], axN: 0, calBuf: null, moved: 0,
+  gps: { v: null, t: 0, acc: null, a: 0, prevV: null, prevT: 0, lat: null, lon: null, ok: false, err: false },
+  bias: 0, vF: 0, aLon: 0, aLat: 0, aUse: 0, pedal: 0, launch: 0, quiet: 0,
+};
+// Llamar SIEMPRE de forma síncrona dentro de un click (lo exige iOS).
+function requestMotion() {
+  if (cs.perm === 'granted') return Promise.resolve(true);
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    let p;
+    try { p = DeviceMotionEvent.requestPermission(); } catch (e) { p = Promise.reject(e); }
+    return p.then(r => { cs.perm = r; if (r !== 'granted') warn('motion', 'Sin permiso de movimiento: el modo coche no puede leer el acelerómetro. Cierra la app y vuelve a abrirla para que lo pida otra vez.'); else unwarn('motion'); return r === 'granted'; },
+      e => { warn('motion', 'No se pudo pedir el permiso de movimiento (' + (e && e.name || 'error') + '). En Safari hace falta https.'); return false; });
+  }
+  if (typeof DeviceMotionEvent === 'undefined') { warn('motion', 'Este dispositivo no tiene acelerómetro accesible: el modo coche solo usará el GPS.', 'info'); return Promise.resolve(false); }
+  cs.perm = 'granted'; return Promise.resolve(true);
+}
+let geoId = null;
+function startSensors() {
+  if (!cs.listening) { window.addEventListener('devicemotion', onMotion); cs.listening = true; }
+  if (geoId == null) {
+    if (!navigator.geolocation) { warn('gps', 'Este navegador no da acceso al GPS.'); return; }
+    geoId = navigator.geolocation.watchPosition(onPos, e => {
+      cs.gps.err = true;
+      warn('gps', e.code === 1 ? 'GPS sin permiso. Ajustes › Privacidad › Localización › Safari (o Motor V12) › "Al usar la app" y Ubicación exacta.' : 'GPS sin señal todavía (' + e.message + ').', e.code === 1 ? 'err' : 'info');
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+  }
+  setTimeout(() => { if (cs.listening && !cs.lastT) warn('motion2', 'No llegan datos del acelerómetro. En iPhone: Ajustes › Safari › Movimiento y orientación activado.', 'info'); }, 2500);
+}
+function stopSensors() {
+  if (cs.listening) { window.removeEventListener('devicemotion', onMotion); cs.listening = false; }
+  if (geoId != null) { navigator.geolocation.clearWatch(geoId); geoId = null; }
+}
+function onMotion(e) {
+  const now = performance.now(), dt = clamp((now - (cs.lastT || now - 16)) / 1000, 0.004, 0.1);
+  cs.lastT = now; unwarn('motion2');
+  const g3 = e.accelerationIncludingGravity, a3 = e.acceleration, rr = e.rotationRate;
+  const aig = g3 && g3.x != null ? [g3.x, g3.y, g3.z] : null;
+  if (aig) cs.gSlow = cs.gSlow ? cs.gSlow.map((x, i) => x + (aig[i] - x) * Math.min(1, dt / 3)) : aig.slice();
+  if (cs.calBuf && aig) cs.calBuf.push(aig);
+  const gRef = cs.gCal || cs.gSlow;
+  let lin = a3 && a3.x != null ? [a3.x, a3.y, a3.z] : (aig && gRef ? sub(aig, gRef) : null);
+  if (!lin || !gRef) return;
+  const gu = nrm(gRef); if (!gu) return;
+  // el móvil se ha movido en el soporte → hay que recalibrar
+  if (cs.gCal && cs.gSlow) { const c = dot(nrm(cs.gSlow), nrm(cs.gCal)); cs.moved = c < 0.96 ? cs.moved + dt : 0; if (cs.moved > 3) { cs.gCal = null; resetForward(); SET.cal = null; save(); warn('cal', 'El móvil se ha movido en el soporte: vuelve a pulsar Calibrar con el coche parado.', 'info'); } }
+  const vert = dot(lin, gu), h = sub(lin, scl(gu, vert));
+  // paso bajo de 2º orden ~1.5 Hz (quita vibración del motor/carretera)
+  const k = 1 - Math.exp(-dt * 2 * Math.PI * 1.5);
+  for (let i = 0; i < 3; i++) { cs.h1[i] += (h[i] - cs.h1[i]) * k; cs.hf[i] += (cs.h1[i] - cs.hf[i]) * k; }
+  // detector de baches: energía vertical rápida
+  cs.vLP += (vert - cs.vLP) * (1 - Math.exp(-dt * 2 * Math.PI * 0.5));
+  cs.vEnv = Math.max(Math.abs(vert - cs.vLP), cs.vEnv * Math.exp(-dt / 0.4));
+  if (cs.vEnv > 1.6) cs.bump = 0.45; else cs.bump = Math.max(0, cs.bump - dt);
+  cs.rot = rr && rr.alpha != null ? Math.hypot(rr.alpha, rr.beta, rr.gamma) : 0;
+  if (!cs.bump) { cs.axSum = cs.axSum.map((x, i) => x + cs.hf[i]); cs.axN++; cs.rotSum += cs.rot; }
+  if (cs.f) { const l = dot(cs.hf, cs.f); cs.aLon = l - cs.bias; cs.aLat = Math.hypot(...sub(cs.hf, scl(cs.f, l))); }
+  else { cs.aLon = 0; cs.aLat = Math.hypot(...cs.hf); }
+}
+function resetForward() { cs.f = null; cs.fM = [0, 0, 0]; cs.fW = 0; cs.bias = 0; SET.fwd = null; save(); }
+function onPos(p) {
+  const G = cs.gps, t = p.timestamp || Date.now(), c = p.coords;
+  G.ok = true; G.err = false; unwarn('gps');
+  let v = c.speed != null && c.speed >= 0 ? c.speed : null;
+  if (v == null && G.lat != null && t > G.prevT) { // velocidad por distancia si el GPS no la da
+    const dtp = (t - G.prevT) / 1000, R0 = 6371000, la = c.latitude * Math.PI / 180;
+    const dx = (c.longitude - G.lon) * Math.PI / 180 * Math.cos(la) * R0, dy = (c.latitude - G.lat) * Math.PI / 180 * R0;
+    if (dtp > 0.4 && c.accuracy < 30) v = Math.hypot(dx, dy) / dtp;
+  }
+  G.lat = c.latitude; G.lon = c.longitude; G.acc = c.accuracy;
+  if (v == null) { G.prevT = t; return; }
+  const vk = v * 3.6;
+  if (G.prevV != null) {
+    const dtg = (t - G.prevT) / 1000;
+    if (dtg > 0.3 && dtg < 3) {
+      const aG = (vk - G.prevV) / 3.6 / dtg;
+      G.a += (aG - G.a) * 0.6;
+      const good = c.accuracy == null || c.accuracy < 25;
+      if (cs.axN > 3 && good) {
+        const m = scl(cs.axSum, 1 / cs.axN), rotAvg = cs.rotSum / cs.axN;
+        // aprender "adelante": correlación entre aceleración horizontal y ΔvGPS
+        if (Math.abs(aG) > 0.3 && rotAvg < 15 && Math.max(vk, G.prevV) > 3) {
+          cs.fM = cs.fM.map((x, i) => x * 0.985 + m[i] * aG);
+          cs.fW = cs.fW * 0.985 + Math.abs(aG) * Math.hypot(...m);
+          const gu = nrm(cs.gCal || cs.gSlow || [0, 0, 1]);
+          const fh = nrm(sub(cs.fM, scl(gu, dot(cs.fM, gu))));
+          if (fh && cs.fW > 1.2) { const first = !cs.f; cs.f = fh; if (first) { SET.fwd = fh; save(); } else if (Math.random() < 0.1) { SET.fwd = fh; save(); } }
+        }
+        // corregir la deriva del acelerómetro con el GPS (en recta)
+        if (cs.f && vk > 8 && rotAvg < 10) { const raw = dot(m, cs.f); cs.bias += ((raw - cs.bias) - aG) * 0.08; cs.bias = clamp(cs.bias, -0.8, 0.8); }
+      }
+    }
+  }
+  cs.axSum = [0, 0, 0]; cs.axN = 0; cs.rotSum = 0;
+  G.prevV = vk; G.prevT = t; G.v = vk; G.t = performance.now();
+}
+// Sensibilidad 1…10 → aceleración (m/s²) que cuenta como "pedal a fondo" a baja velocidad.
+// 1 = 3 m/s² (hay que pisar mucho), 10 = 0.75 m/s² (ruge con nada).
+const aFullFor = sens => 3 * Math.pow(0.25, (sens - 1) / 9);
+window.v12.debug = { cs, onPos, get ctx() { return ac; } };
+function carInput(dt) {
+  const now = performance.now(), G = cs.gps;
+  const motionOk = cs.f && now - cs.lastT < 600;
+  const gpsOk = G.v != null && now - G.t < 3000;
+  // aceleración longitudinal: sensor (rápido) o GPS (lento pero seguro)
+  let a = motionOk ? cs.aLon : gpsOk ? G.a : 0;
+  if (cs.bump > 0) a = cs.aUse; // en un bache: mantener
+  if (motionOk && cs.aLat > 2.5) a = Math.min(a, cs.aUse); // curva fuerte: no subir
+  cs.aUse = a;
+  // velocidad fusionada (km/h): integra la aceleración y se ancla al GPS
+  cs.vF += a * 3.6 * dt;
+  if (gpsOk) cs.vF += (G.v - cs.vF) * (1 - Math.exp(-dt / 1.2));
+  else if (!motionOk) cs.vF *= Math.exp(-dt / 2);
+  cs.vF = Math.max(0, cs.vF);
+  // parado: no rugir por golpes de puerta, etc. (salvo arrancada clara)
+  const stopped = gpsOk ? G.v < 2.5 : cs.vF < 2;
+  cs.launch = motionOk && a > 0.35 ? cs.launch + dt : 0;
+  if (stopped && cs.launch < 0.3) { cs.vF = Math.min(cs.vF, gpsOk ? G.v : cs.vF); }
+  // pedal: aceleración + resistencias, dividido por la aceleración máxima a esa velocidad
+  const vms = cs.vF / 3.6, aFull = aFullFor(SET.sens) * Math.min(1, 15 / Math.max(vms, 1));
+  const aRes = cs.vF > 3 ? 0.7 * (0.12 + 0.28 * Math.pow(cs.vF / 120, 2)) : 0;
+  let ped = (a + aRes) / aFull;
+  if (stopped && cs.launch < 0.3) ped = 0;
+  if (ped < 0.07) ped = 0;
+  cs.pedal = clamp(ped, 0, 1);
+  st.gasT = cs.pedal; st.brk = a < -1.5 ? 1 : 0; st.v = cs.vF;
+}
+function drawCar() {
+  const G = cs.gps, now = performance.now();
+  $('pedO').textContent = Math.round(st.thr * 100) + ' %'; $('pedBar').style.width = (st.thr * 100).toFixed(0) + '%';
+  const set = (id, txt, ok) => { const el = $(id); el.textContent = txt; el.className = ok ? 'ok' : 'no'; };
+  set('rCal', cs.calBuf ? 'midiendo…' : cs.gCal ? 'ok' : cs.gSlow ? 'auto' : 'no', !!cs.gCal);
+  set('rFwd', cs.f ? 'aprendido' : cs.fW > 0 ? 'aprendiendo ' + Math.min(99, Math.round(cs.fW / 1.2 * 100)) + ' %' : 'arranca para aprender', !!cs.f);
+  $('rLon').textContent = cs.f ? cs.aLon.toFixed(2) + ' m/s²' : '–';
+  $('rLat').textContent = cs.aLat.toFixed(2) + ' m/s²';
+  set('rGps', G.v != null && now - G.t < 3000 ? Math.round(G.v) + ' km/h ±' + Math.round(G.acc || 0) + ' m' : G.err ? 'error' : 'esperando', G.v != null && now - G.t < 3000);
+  set('rMot', cs.lastT && now - cs.lastT < 600 ? (cs.bump ? 'bache' : 'ok') : 'esperando', cs.lastT && now - cs.lastT < 600);
+}
+async function calibrate() {
+  const ok = await requestMotion(); // la petición sale síncrona dentro del click
+  if (!ok) return;
+  startSensors();
+  $('cal').disabled = true; $('cal').textContent = 'No te muevas…';
+  cs.calBuf = [];
+  await new Promise(r => setTimeout(r, 2200));
+  const b = cs.calBuf; cs.calBuf = null;
+  $('cal').disabled = false; $('cal').textContent = 'Calibrar (coche parado)';
+  if (!b || b.length < 20) { warn('cal', 'No llegaron datos del acelerómetro para calibrar. Revisa el permiso de Movimiento.'); return; }
+  const mean = [0, 1, 2].map(i => b.reduce((s, v) => s + v[i], 0) / b.length);
+  const sd = Math.sqrt(b.reduce((s, v) => s + dot(sub(v, mean), sub(v, mean)), 0) / b.length);
+  if (sd > 0.5) { warn('cal', 'Había movimiento durante la calibración. Repite con el coche parado y el móvil quieto en el soporte.'); return; }
+  cs.gCal = mean; SET.cal = mean; resetForward(); cs.gSlow = mean.slice(); save();
+  unwarn('cal'); stat('Calibrado. Ahora arranca normal: en los primeros metros aprenderá hacia dónde es "adelante".');
+}
+
+/* =================================================================
+   SIMULACIÓN
+   ================================================================= */
+function step(dt) {
+  if (st.mode === 'car') carInput(dt);
+  const up = st.mode === 'car' ? 4 : 9, down = st.mode === 'car' ? 5 : 6;
+  st.thr += (st.gasT - st.thr) * Math.min(1, dt * (st.gasT > st.thr ? up : down));
+  st.cut = Math.max(0, st.cut - dt); st.blip = Math.max(0, st.blip - dt); st.cool = Math.max(0, st.cool - dt);
+  const thr = st.cut > 0 ? 0 : st.thr;
+  if (st.mode === 'test') {
+    const tq = 0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, st.rpm / RED));
+    const a = thr * 38 * Math.pow(K[st.g] / K[0], 0.9) * tq - (1 + 0.000085 * st.v * st.v) - (thr < 0.05 ? 2 + st.rpm / RED * 4 : 0) - st.brk * 35;
+    st.v = Math.max(0, st.v + a * dt);
+  }
+  // cambio automático tipo ISR: sube con corte + crack, reduce con golpe de gas
+  const w = st.v * K[st.g];
+  if (st.g < 6 && w > 3200 + st.thr * 5000 && st.cut <= 0 && st.cool <= 0) {
+    st.g++; st.cool = 0.35;
+    if (st.thr > 0.35) { st.cut = 0.075 + 0.04 * (1 - st.thr); st.shiftEv = true; }
+  } else if (st.g > 0 && st.cool <= 0 && st.v * K[st.g] < (st.thr > 0.6 ? 4300 : 1900) && st.v * K[st.g - 1] < RED - 700) {
+    st.g--; st.cool = 0.35; if (st.thr < 0.3) st.blip = 0.16;
+  }
+  if (st.v < 1 && st.thr < 0.05) st.g = 0;
+  let target = Math.max(st.v * K[st.g], st.g === 0 ? IDLE + thr * 3800 * Math.max(0, 1 - st.v / 40) : IDLE, IDLE);
+  if (st.blip > 0) target = Math.max(target, st.v * K[st.g] + 1300);
+  // limitador: corta a saltos al tocar el corte
+  let lim = false;
+  if (target >= RED) { target = RED; if (st.rpm > RED - 60) { st.limT -= dt; if (st.limT <= 0) { st.lim = !st.lim; st.limT = st.lim ? 0.035 : 0.05; } lim = st.lim; } }
+  else st.lim = false;
+  if (lim) target = RED - 250;
+  st.rpm += (target - st.rpm) * Math.min(1, dt * (st.cut > 0 || lim ? 18 : 9));
+  const load = st.blip > 0 ? 0.7 : (st.cut > 0 || lim) ? 0 : thr;
+  sendAudio(load, st.cut > 0 || lim);
+}
+let last = 0;
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
+  if (st.on) step(dt); else if (st.mode === 'car' && cs.listening) carInput(dt);
+  drawTach(); if (st.mode === 'car') drawCar();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- arrancar / apagar ---------- */
+function engineOn() {
+  // 1) permisos y audio, todo síncrono dentro del click (iOS)
+  const motion = st.mode === 'car' ? requestMotion() : null;
+  stat('Arrancando…');
+  let resumed;
+  try { resumed = createContext(); } catch (e) { warn('audio0', 'Este navegador no puede generar audio (Web Audio no disponible).'); stat('No se pudo arrancar.'); return; }
+  st.on = true; st.rpm = 0; st.v = 0; st.g = 0; st.thr = 0; st.blip = 0.6;
+  $('go').textContent = 'Apagar motor'; $('go').classList.add('on');
+  // 2) lo demás, asíncrono
+  (async () => {
+    try { await buildGraph(); await resumed; unwarn('audio0'); }
+    catch (e) { warn('audio0', 'No se pudo iniciar el audio: ' + (e && e.message || e)); engineOff(); return; }
+    await applySource();
+    onAudioState();
+    keepAwake();
+    if (motion) { await motion; startSensors(); }
+    stat(SET.mix ? 'En marcha. Se mezcla con tu música. Ojo: en modo "ambiente" el iPhone silencia la app si tiene activado el modo silencio.' : 'En marcha. En este modo el iPhone puede pausar tu música.');
+  })();
+}
+function engineOff() {
+  st.on = false; st.rpm = 0; st.v = 0; st.g = 0; st.thr = 0;
+  if (st.mode !== 'car') stopSensors();
+  stopSamples(); slots.forEach(s => { s.src = null; s.gain = null; });
+  try { wake && wake.release() } catch (e) {} wake = null;
+  if (ac) { try { ac.close() } catch (e) {} ac = null; node = null; gen = null; master = null; }
+  useSamples = false;
+  ['audio', 'wake'].forEach(unwarn);
+  $('go').textContent = 'Arrancar motor'; $('go').classList.remove('on'); stat('Motor apagado.');
+}
+$('go').addEventListener('click', () => st.on ? engineOff() : engineOn());
+
+/* ---------- controles ---------- */
+function setMode(m, fromClick) {
+  st.mode = m; SET.mode = m; save();
+  $('mTest').setAttribute('aria-pressed', m === 'test'); $('mCar').setAttribute('aria-pressed', m === 'car');
+  $('pedals').hidden = m !== 'test'; $('pedals').style.display = m === 'test' ? '' : 'none'; $('carCard').hidden = m !== 'car';
+  st.gasT = 0; st.brk = 0;
+  if (m === 'car') {
+    if (fromClick) requestMotion().then(ok => { startSensors(); });
+    else if (cs.perm === 'granted' || typeof DeviceMotionEvent === 'undefined' || typeof DeviceMotionEvent.requestPermission !== 'function') startSensors();
+  } else { stopSensors(); ['motion', 'motion2', 'gps', 'cal'].forEach(unwarn); }
+}
+$('mTest').addEventListener('click', () => setMode('test', true));
+$('mCar').addEventListener('click', () => setMode('car', true));
+$('cal').addEventListener('click', calibrate);
+
+const bindSlider = (id, key, fn) => { const el = $(id), out = $(id + 'O'); el.value = SET[key]; out.textContent = SET[key]; el.addEventListener('input', () => { SET[key] = +el.value; out.textContent = el.value; save(); fn && fn(); }); };
+bindSlider('vol', 'vol', setVolume);
+bindSlider('sens', 'sens');
+bindSlider('pops', 'pops', () => tune({ pops: SET.pops / 100 }));
+$('mix').checked = SET.mix;
+$('mix').addEventListener('change', e => { SET.mix = e.target.checked; save(); setAudioSession(); });
+const srcBtns = { syn: $('srcSyn'), smp: $('srcSmp') };
+function setSrc(s) { SET.src = s; save(); srcBtns.syn.setAttribute('aria-pressed', s === 'syn'); srcBtns.smp.setAttribute('aria-pressed', s === 'smp'); if (s === 'smp' && !slots.some(x => x.data)) $('recCard').open = true; applySource(); }
+srcBtns.syn.addEventListener('click', () => setSrc('syn')); srcBtns.smp.addEventListener('click', () => setSrc('smp'));
+document.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { SET.valve = +b.dataset.v; save(); document.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-pressed', x === b)); tune({ valveMode: SET.valve }); }));
+document.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.v === SET.valve));
+
+const gas = $('gas'), brk = $('brake');
+const gasAt = e => { const r = gas.getBoundingClientRect(); st.gasT = clamp(1 - (e.clientY - r.top) / r.height + 0.15, 0.25, 1); };
+gas.addEventListener('pointerdown', e => { gas.setPointerCapture(e.pointerId); gasAt(e); });
+gas.addEventListener('pointermove', e => { if (gas.hasPointerCapture(e.pointerId)) gasAt(e); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => gas.addEventListener(n, () => { st.gasT = 0; }));
+brk.addEventListener('pointerdown', e => { brk.setPointerCapture(e.pointerId); st.brk = 1; });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => brk.addEventListener(n, () => { st.brk = 0; }));
+window.addEventListener('keydown', e => { if (e.code === 'Space' && st.mode === 'test' && e.target.tagName !== 'BUTTON') { e.preventDefault(); st.gasT = 1; } if (e.code === 'KeyB') st.brk = 1; });
+window.addEventListener('keyup', e => { if (e.code === 'Space') st.gasT = 0; if (e.code === 'KeyB') st.brk = 0; });
+
+/* ---------- PWA ---------- */
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; $('install').style.display = 'grid'; $('installTxt').textContent = 'Instálala para abrirla a pantalla completa desde el inicio.'; $('installBtn').hidden = false; });
+$('installBtn').addEventListener('click', async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; $('install').style.display = 'none'; });
+if (isIOS && !standalone) { $('install').style.display = 'grid'; $('installTxt').innerHTML = 'Para abrirla a pantalla completa: en Safari pulsa <b>Compartir</b> › <b>Añadir a pantalla de inicio</b>, y ábrela desde ese icono.'; }
+if (location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) warn('https', 'Abre la app con https: sin él, el iPhone no da acelerómetro, GPS ni pantalla encendida.');
+
+setMode(SET.mode === 'car' ? 'car' : 'test', false);
+setSrc(SET.src === 'smp' ? 'smp' : 'syn');
+loadSlotsFromDB();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
