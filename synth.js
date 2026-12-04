@@ -1,6 +1,10 @@
 /* =====================================================================
    synth.js — Motor V12 atmosférico sintetizado (sin grabaciones)
 
+   Hay dos motores (ENGINE_PRESETS, más abajo): 'v12' (V12 atmosférico) y
+   'urus' (V8 4.0 biturbo de cigüeñal cruzado). El preset solo cambia los
+   valores que difieren de V12_PARAMS.
+
    Cómo funciona, en una línea: 12 cilindros disparan pulsos de presión
    en el orden de encendido real de un V12 a 60°; cada bancada (6 cil.)
    tiene su propio escape modelado con "guías de onda" (líneas de retardo
@@ -126,6 +130,52 @@ const V12_PARAMS = {
   // Compensación de volumen: a bajas rpm hay pocos pulsos y suena flojo.
   // 0 = sin compensar, 1 = mismo volumen a cualquier rpm.
   levelComp: 0.5,
+
+  /* ── RÉGIMEN ───────────────────────────────────────────────────── */
+  // Vueltas máximas del motor: sirve para escalar la admisión y el turbo.
+  maxRpm: 9000,
+
+  /* ── TURBO (solo motores turbo; 0 = atmosférico) ───────────────── */
+  turbo: 0,
+  // Rpm a partir de las que el turbo empieza a soplar de verdad.
+  spoolRpm: 2000,
+  // Segundos que tarda en cargar presión (el "lag"). Más = más perezoso.
+  spoolTime: 0.45,
+  // Frecuencia del silbido del turbo: [con poca presión, a tope] en Hz.
+  whistleHz: [2200, 7200],
+  // Volumen del silbido (y del soplido del eje del turbo).
+  whistleLevel: 0.3,
+  // Volumen del "pssshh" de la válvula de descarga al levantar el pie.
+  bovLevel: 1.2,
+};
+
+/* Presets de motor: solo lo que cambia respecto a V12_PARAMS. */
+const ENGINE_PRESETS = {
+  v12: {},
+  urus: {
+    // V8 cigüeñal cruzado (Audi/Lamborghini 4.0 TFSI). 1–4 bancada derecha,
+    // 5–8 izquierda. Cada bancada dispara a intervalos DESIGUALES
+    // (180°-270°-180°-90°): de ahí sale el borboteo típico del V8.
+    firingOrder: [1, 5, 4, 8, 6, 3, 7, 2],
+    bankOf: [0, 0, 0, 0, 1, 1, 1, 1],
+    cylAmp: [1.00, 0.94, 1.05, 0.92, 1.03, 0.96, 0.99, 0.93],
+    cylTiming: [0, 1.5, -1.0, 0.7, -1.2, 0.9, -0.6, 1.1],
+    idleCov: 0.15, highCov: 0.035, idleWander: 18, idleLoad: 0.32,
+    // Los turbos "comen" el filo de los pulsos: más redondos y graves.
+    pulseRise: 22, pulseDecay: 62, riseMaxMs: 1.8, decayMaxMs: 6.5, pulseNoise: 0.42,
+    overrun: 0.24,
+    // Colectores cortos (turbos en la V) y escape largo de SUV.
+    headerLen: [0.62, 0.66], headerRefl: -0.5, tailLen: [0.88, 0.95], tailRefl: -0.5, pipeDamp: 0.42,
+    mufflerClosedHz: 320, mufflerOpenHz: 2300, closedLevel: 1.9, boomHz: 68, boomLevel: 0.65,
+    valveOpenRpm: 3000, valveOpenLoad: 0.5,
+    // La admisión se oye poco (va por los turbos).
+    intakeLevel: 0.25, intakeRunnerHz: 480, intakeHowlHz: 1100,
+    popMinRpm: 2200, popBigChance: 0.24, popLevel: 0.3, popBurst: 1.8,
+    shiftCutMs: 55, crackLevel: 0.5,
+    stereoWidth: 0.28, outGain: 0.42, levelComp: 0.55,
+    maxRpm: 7000,
+    turbo: 1, spoolRpm: 1900, spoolTime: 0.45, whistleHz: [2200, 7200], whistleLevel: 0.3, bovLevel: 1.2,
+  },
 };
 
 /* ---------------------------------------------------------------- */
@@ -172,13 +222,16 @@ class V12Synth {
     this.inEnv = 0; this.mEnv = 0;
     this.nzA = 0; this.nzB = 0; this.nzI = 0;
     this.dc = [[0, 0], [0, 0]];
+    this.boost = 0; this.shaft = 0; this.wph = 0; this.bovEnv = 0; this.bovArmed = false; this.tc = 0;
     this.build();
   }
 
   /* recrea tubos y filtros (al empezar y al afinar con tune()) */
   build() {
     const p = this.p, sr = this.sr;
-    this.angles = p.firingOrder.map((cyl, j) => j * 60 + (p.cylTiming[cyl - 1] || 0));
+    const n = this.n = p.firingOrder.length;
+    this.next %= n;
+    this.angles = p.firingOrder.map((cyl, j) => j * 720 / n + (p.cylTiming[cyl - 1] || 0));
     this.nextAngle = this.cycleBase + this.angles[this.next];
     this.banks = [0, 1].map(b => ({
       pulses: [], pops: [],
@@ -194,9 +247,13 @@ class V12Synth {
     this.ir = new BQ('bp', p.intakeRunnerHz, 4, sr);
     this.ih = new BQ('bp', p.intakeHowlHz, 2.5, sr);
     this.mech = new BQ('bp', 3600, 3, sr);
+    this.wbq = new BQ('bp', 3000, 8, sr);   // soplido del turbo
+    this.bbq = new BQ('bp', 1800, 1.4, sr); // válvula de descarga
   }
 
   tune(obj) { Object.assign(this.p, obj); this.build(); }
+  /* cambia de motor: parte de V12_PARAMS + preset + ajustes extra */
+  setPreset(name, extra) { this.p = Object.assign({}, V12_PARAMS, ENGINE_PRESETS[name] || {}, extra || {}); this.build(); }
 
   set(rpm, load, cut, body) { this.rpmT = rpm; this.loadT = load; this.cutT = cut ? 1 : 0; if (body != null) this.bodyT = body; }
 
@@ -222,10 +279,11 @@ class V12Synth {
 
   /* un cilindro explota */
   fire(degPerSec, idleF) {
-    const p = this.p, sr = this.sr, cyl = p.firingOrder[this.next], bank = cyl <= 6 ? 0 : 1;
+    const p = this.p, sr = this.sr, cyl = p.firingOrder[this.next], bank = p.bankOf ? p.bankOf[cyl - 1] : (cyl <= this.n / 2 ? 0 : 1);
     const L = Math.max(this.load, p.idleLoad * idleF);
     const cut = this.shiftT > 0 || this.cutT > 0.5;
     let comb = cut ? 0.035 : p.overrun + (1 - p.overrun) * Math.pow(L, 0.85);
+    if (p.turbo) comb *= 0.8 + 0.4 * this.boost; // con presión, explosiones más fuertes
     const cov = p.highCov + (p.idleCov - p.highCov) * Math.max(idleF, (1 - L) * 0.35);
     let A = comb * (p.cylAmp[cyl - 1] || 1) * Math.max(0, 1 + cov * this.gauss());
     if (!cut && L < 0.1 && this.rnd() < 0.15 * (1 - L / 0.1)) A *= 0.25; // fallos en retención = burbujeo
@@ -257,6 +315,7 @@ class V12Synth {
     const kv = 1 - Math.exp(-1 / (sr * 0.25)), kw = 1 - Math.exp(-1 / (sr * 0.09));
     const kin = Math.exp(-1 / (sr * 0.004)), km = Math.exp(-1 / (sr * 0.0004));
     const w = p.stereoWidth;
+    const ku = 1 - Math.exp(-1 / (sr * p.spoolTime)), kd = 1 - Math.exp(-1 / (sr * 0.12)), ks = 1 - Math.exp(-1 / (sr * 0.5)), kbov = Math.exp(-1 / (sr * 0.25));
     for (let i = 0; i < n; i++) {
       this.rpm += (this.rpmT - this.rpm) * kr;
       const lPrev = this.load;
@@ -280,7 +339,7 @@ class V12Synth {
       let guard = 0;
       while (this.crank >= this.nextAngle && guard++ < 4) {
         if (rpm > 60) this.fire(degPerSec, idleF);
-        if (++this.next >= 12) { this.next = 0; this.cycleBase += 720; }
+        if (++this.next >= this.n) { this.next = 0; this.cycleBase += 720; }
         this.nextAngle = this.cycleBase + this.angles[this.next];
       }
       if (this.cycleBase >= 72000) { this.cycleBase -= 72000; this.crank -= 72000; this.nextAngle -= 72000; }
@@ -318,7 +377,7 @@ class V12Synth {
           if (++q.age > q.len) bk.pulses.splice(k, 1);
         }
         pulseSum += s;
-        let src = (s + p.pulseNoise * nz * s * (0.5 + 0.8 * L) * (1 - 0.6 * rpm / 9000)) * this.body;
+        let src = (s + p.pulseNoise * nz * s * (0.5 + 0.8 * L) * (1 - 0.6 * rpm / p.maxRpm)) * this.body;
         // colector (dos primarios) → silenciador con válvula
         const h = 0.5 * (bk.h1.run(src) + bk.h2.run(src));
         let m = (1 - v) * p.closedLevel * bk.mc.run(h) + v * bk.mo.run(h);
@@ -342,16 +401,34 @@ class V12Synth {
 
       // admisión: aire por las trompetas, sube con carga y vueltas
       this.inEnv *= kin;
-      const air = Math.pow(L, 1.3) * Math.pow(rpm / 9000, 1.1);
+      const air = Math.pow(L, 1.3) * Math.pow(rpm / p.maxRpm, 1.1);
       const ix = (this.nzI * (0.25 + this.inEnv) - 0.12 * pulseSum) * air;
-      const intake = p.intakeLevel * this.body * (0.7 * this.ip.run(ix) + 1.0 * this.ir.run(ix) + (0.3 + 0.9 * rpm / 9000) * this.ih.run(ix)) * 6;
+      const intake = p.intakeLevel * this.body * (0.7 * this.ip.run(ix) + 1.0 * this.ir.run(ix) + (0.3 + 0.9 * rpm / p.maxRpm) * this.ih.run(ix)) * 6;
 
       // tic de válvulas
       this.mEnv *= km;
-      const mech = p.mechLevel * this.body * this.mech.run((this.rnd() * 2 - 1) * this.mEnv) * (0.6 + rpm / 9000) * 8;
+      const mech = p.mechLevel * this.body * this.mech.run((this.rnd() * 2 - 1) * this.mEnv) * (0.6 + rpm / p.maxRpm) * 8;
 
-      let yl = out0 * (0.5 + w) + out1 * (0.5 - w) + 0.5 * (intake + mech);
-      let yr = out1 * (0.5 + w) + out0 * (0.5 - w) + 0.5 * (intake + mech);
+      // turbo: presión con retraso, silbido que sube con el eje y "pssshh" al soltar
+      let turbo = 0;
+      if (p.turbo) {
+        const spool = Math.max(0, Math.min(1, (rpm - p.spoolRpm) / 2200));
+        const bt = Math.pow(L, 1.2) * spool;
+        this.boost += (bt - this.boost) * (bt > this.boost ? ku : kd);
+        this.shaft += (0.25 * rpm / p.maxRpm + 0.75 * this.boost - this.shaft) * ks;
+        if (this.boost > 0.4) this.bovArmed = true;
+        if (this.bovArmed && this.loadT < 0.15 && !this.cutT && this.shiftT <= 0) { this.bovEnv = this.boost; this.bovArmed = false; }
+        this.bovEnv *= kbov;
+        const f = p.whistleHz[0] + (p.whistleHz[1] - p.whistleHz[0]) * this.shaft;
+        if ((this.tc++ & 63) === 0) { this.wbq.set('bp', f, 8, sr); this.bbq.set('bp', 700 + 2600 * this.bovEnv, 1.4, sr); }
+        this.wph += f / sr; if (this.wph >= 1) this.wph -= 1;
+        const wl = p.whistleLevel * (Math.pow(this.boost, 1.5) + 0.08 * this.shaft);
+        turbo = (Math.sin(6.2831853 * this.wph) * wl + this.wbq.run(this.rnd() * 2 - 1) * wl * 3) * this.body
+              + this.bbq.run(this.rnd() * 2 - 1) * this.bovEnv * p.bovLevel * 4;
+      }
+
+      let yl = out0 * (0.5 + w) + out1 * (0.5 - w) + 0.5 * (intake + mech + turbo);
+      let yr = out1 * (0.5 + w) + out0 * (0.5 - w) + 0.5 * (intake + mech + turbo);
       // DC fuera + saturación suave
       const d = this.dc;
       const ol = yl - d[0][0] + 0.997 * d[0][1]; d[0][0] = yl; d[0][1] = ol;
@@ -370,7 +447,7 @@ if (typeof registerProcessor === 'function') {
       this.g = new V12Synth(sampleRate);
       this.port.onmessage = e => {
         const d = e.data;
-        if (d.p) this.g.tune(d.p);
+        if (d.preset) this.g.setPreset(d.preset, d.p); else if (d.p) this.g.tune(d.p);
         if (d.ev === 'shift') this.g.shift();
         if (d.r != null) this.g.set(d.r, d.l, d.c, d.b);
       };
@@ -385,4 +462,5 @@ if (typeof registerProcessor === 'function') {
 } else {
   globalThis.V12Synth = V12Synth;
   globalThis.V12_PARAMS = V12_PARAMS;
+  globalThis.ENGINE_PRESETS = ENGINE_PRESETS;
 }

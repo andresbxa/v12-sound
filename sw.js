@@ -1,7 +1,7 @@
 /* Service worker: la app funciona sin conexión.
    Archivos propios: primero red (para recibir actualizaciones), si no hay, caché.
    Fuentes de Google: primero caché. Sube VERSION si cambias la lista. */
-const VERSION = 'v12-1';
+const VERSION = 'v12-2';
 const CORE = ['./', 'index.html', 'synth.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

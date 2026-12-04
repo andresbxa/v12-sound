@@ -144,6 +144,10 @@ details[open].card summary::after{content:"–"}
     <!-- SONIDO -->
     <section class="card">
       <h2>Sonido</h2>
+      <div class="seg" role="group" aria-label="Motor">
+        <button data-eng="v12" aria-pressed="true">V12 atmosférico</button>
+        <button data-eng="urus" aria-pressed="false">Urus V8 biturbo</button>
+      </div>
       <label class="sl" for="vol">Volumen <input type="range" id="vol" min="0" max="100" value="75"><output id="volO">75</output></label>
       <label class="tog" for="mix"><input type="checkbox" id="mix" checked> Mezclar con mi música (Spotify, CarPlay)</label>
       <div class="seg" role="group" aria-label="Fuente del sonido">
@@ -151,6 +155,7 @@ details[open].card summary::after{content:"–"}
         <button id="srcSmp" aria-pressed="false">Mis grabaciones</button>
       </div>
       <label class="sl" for="pops">Petardeo <input type="range" id="pops" min="0" max="100" value="60"><output id="popsO">60</output></label>
+      <label class="sl" for="turbo" id="turboRow" hidden>Turbo <input type="range" id="turbo" min="0" max="100" value="60"><output id="turboO">60</output></label>
       <div class="row" style="font-size:14px;gap:8px"><span style="color:var(--dim)">Válvula de escape</span>
         <div class="seg" role="group" aria-label="Válvula de escape" style="flex:1">
           <button data-v="0" aria-pressed="true">Auto</button><button data-v="1" aria-pressed="false">Abierta</button><button data-v="2" aria-pressed="false">Cerrada</button>
@@ -183,7 +188,8 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfor
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 /* ---------- ajustes guardados ---------- */
-const SET = Object.assign({ vol: 75, mix: true, sens: 6, pops: 60, valve: 0, src: 'syn', mode: 'test', cal: null, fwd: null, slotRpm: [1000, 4500, 8000] }, JSON.parse(localStorage.getItem('v12set') || '{}'));
+const SET = Object.assign({ vol: 75, mix: true, sens: 6, pops: 60, valve: 0, src: 'syn', mode: 'test', cal: null, fwd: null, slotRpm: null, slotRpmBy: {}, engine: 'v12', turbo: 60 }, JSON.parse(localStorage.getItem('v12set') || '{}'));
+if (SET.slotRpm && !SET.slotRpmBy.v12) SET.slotRpmBy.v12 = SET.slotRpm;
 const save = () => { try { localStorage.setItem('v12set', JSON.stringify(SET)) } catch (e) {} };
 
 /* ---------- avisos en pantalla ---------- */
@@ -194,8 +200,15 @@ function renderWarn() { $('warn').innerHTML = ''; for (const [, w] of warns) { c
 const stat = t => { $('stat').textContent = t };
 
 /* ---------- motor (cambios y vueltas) ---------- */
-// K = rpm por km/h en cada una de las 7 marchas. IDLE ralentí, RED corte.
-const K = [94, 66, 50, 40, 33, 28, 24.3], IDLE = 950, RED = 8500, MAX = 9000;
+// Perfiles de motor. K = rpm por km/h en cada marcha; idle ralentí; red corte;
+// max fondo de escala; up = [rpm de cambio sin gas, rpm extra con gas a fondo];
+// kick = por debajo de estas rpm reduce si pisas a fondo; lazyDown = sin gas;
+// accel = empuje en modo Prueba; slotRpm = rpm por defecto de las grabaciones.
+const ENGINES = {
+  v12: { title: 'Motor V12', K: [94, 66, 50, 40, 33, 28, 24.3], idle: 950, red: 8500, max: 9000, redArc: 8000, up: [3200, 5000], kick: 4300, lazyDown: 1900, accel: 38, slotRpm: [1000, 4500, 8000] },
+  urus: { title: 'Urus V8', K: [110, 72, 49, 39, 30, 23.5, 19, 15], idle: 800, red: 6800, max: 7000, redArc: 6500, up: [2000, 4500], kick: 3200, lazyDown: 1200, accel: 31, slotRpm: [800, 3000, 5500] },
+};
+let E = ENGINES[SET.engine] || ENGINES.v12, K = E.K, IDLE = E.idle, RED = E.red, MAX = E.max;
 const st = { v: 0, g: 0, rpm: 0, thr: 0, cut: 0, blip: 0, lim: 0, limT: 0, cool: 0, on: false, mode: 'test', gasT: 0, brk: 0, shiftEv: false };
 
 /* ---------- cuentarrevoluciones ---------- */
@@ -203,14 +216,15 @@ const CX = 150, CY = 122, R = 104;
 const ang = r => (135 + Math.min(r, MAX) / MAX * 270) * Math.PI / 180;
 const pt = (a, rad) => [CX + rad * Math.cos(a), CY + rad * Math.sin(a)];
 const arc = (r0, r1, rad) => { const [a, b] = pt(ang(r0), rad), [c, d] = pt(ang(r1), rad); const big = (ang(r1) - ang(r0)) > Math.PI ? 1 : 0; return `M${a.toFixed(1)} ${b.toFixed(1)}A${rad} ${rad} 0 ${big} 1 ${c.toFixed(1)} ${d.toFixed(1)}` };
-{
+function buildTach() {
   let h = '';
   for (let r = 0; r <= MAX; r += 500) { const a = ang(r), maj = r % 1000 === 0; const [x1, y1] = pt(a, R - 12), [x2, y2] = pt(a, maj ? R - 24 : R - 18); h += `<line class="tick${maj ? '' : ' s'}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; if (maj) { const [tx, ty] = pt(a, R - 36); h += `<text class="num" x="${tx.toFixed(1)}" y="${(ty + 5).toFixed(1)}">${r / 1000}</text>` } }
-  $('ticks').innerHTML = h; $('arcR').setAttribute('d', arc(8000, MAX, R)); $('arcL').setAttribute('d', arc(0, 8000, R));
+  $('ticks').innerHTML = h; $('arcR').setAttribute('d', arc(E.redArc, MAX, R)); $('arcL').setAttribute('d', arc(0, E.redArc, R));
 }
+buildTach();
 function drawTach() {
   $('needle').setAttribute('transform', `rotate(${(135 + Math.min(st.rpm, MAX) / MAX * 270 + 90).toFixed(2)} ${CX} ${CY})`);
-  $('arcV').setAttribute('d', st.rpm > 60 ? arc(0, Math.min(st.rpm, 8000), R) : '');
+  $('arcV').setAttribute('d', st.rpm > 60 ? arc(0, Math.min(st.rpm, E.redArc), R) : '');
   $('gear').textContent = st.on ? (st.v < 1 && st.thr < 0.05 ? 'N' : String(st.g + 1)) : '–';
   $('spd').textContent = Math.round(st.v);
   $('rpmT').textContent = Math.round(st.rpm / 50) * 50 + ' rpm';
@@ -271,10 +285,12 @@ async function buildGraph() {
     node.onaudioprocess = ev => gen.process(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1));
   }
   node.connect(synthBus);
-  tune({ pops: SET.pops / 100, valveMode: SET.valve });
+  applyEnginePreset();
 }
+function engineExtras() { const t = SET.turbo / 100; return { pops: SET.pops / 100, valveMode: SET.valve, whistleLevel: 0.5 * t, bovLevel: 2 * t }; }
+function applyEnginePreset() { post({ preset: SET.engine, p: engineExtras() }); }
 function setVolume() { if (master) master.gain.setTargetAtTime(Math.pow(SET.vol / 100, 2) * 1.6, ac.currentTime, 0.05); }
-function post(m) { if (gen) { if (m.p) gen.tune(m.p); if (m.ev === 'shift') gen.shift(); if (m.r != null) gen.set(m.r, m.l, m.c, m.b); } else if (node && node.port) node.port.postMessage(m); }
+function post(m) { if (gen) { if (m.preset) gen.setPreset(m.preset, m.p); else if (m.p) gen.tune(m.p); if (m.ev === 'shift') gen.shift(); if (m.r != null) gen.set(m.r, m.l, m.c, m.b); } else if (node && node.port) node.port.postMessage(m); }
 function tune(p) { post({ p }); }
 // Para afinar desde la consola: v12.tune({ pops: 1 }) — ver synth.js
 window.v12 = { tune, params: window.V12_PARAMS, state: st };
@@ -310,7 +326,11 @@ async function keepAwake() {
    GRABACIONES PROPIAS (bucles con tono según rpm)
    ================================================================= */
 const SLOT_NAMES = ['Ralentí', 'Medio', 'Alto'];
-const slots = SLOT_NAMES.map((n, i) => ({ name: n, rpm: SET.slotRpm[i], file: '', data: null, buf: null, src: null, gain: null }));
+const slotRpms = () => SET.slotRpmBy[SET.engine] || (SET.slotRpmBy[SET.engine] = E.slotRpm.slice());
+const dbKey = i => SET.engine === 'v12' ? i : SET.engine + i; // cada motor guarda sus grabaciones
+let slots = [];
+function initSlots() { if (slots.length) stopSamples(); slots = SLOT_NAMES.map((n, i) => ({ name: n, rpm: slotRpms()[i], file: '', data: null, buf: null, src: null, gain: null })); }
+initSlots();
 const idb = (() => {
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('v12', 1); r.onupgradeneeded = () => r.result.createObjectStore('samples'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
@@ -325,11 +345,11 @@ function buildSlotsUI() {
     row.innerHTML = `<span>${s.name}</span><span class="fn">${s.file || 'vacío'}</span>
       <input type="number" min="500" max="9000" step="100" value="${s.rpm}" aria-label="rpm de la grabación ${s.name}">
       ${s.file ? '<button class="btn" type="button">Quitar</button>' : `<label class="btn">Cargar<input type="file" accept="audio/*"></label>`}`;
-    row.querySelector('input[type=number]').addEventListener('change', e => { s.rpm = clamp(+e.target.value || 1000, 500, 9000); SET.slotRpm[i] = s.rpm; save(); });
+    row.querySelector('input[type=number]').addEventListener('change', e => { s.rpm = clamp(+e.target.value || 1000, 500, 9000); slotRpms()[i] = s.rpm; save(); });
     const f = row.querySelector('input[type=file]');
     if (f) f.addEventListener('change', () => loadSlotFile(i, f.files[0]));
     const del = row.querySelector('button');
-    if (del) del.addEventListener('click', async () => { stopSlot(s); s.file = ''; s.data = null; s.buf = null; try { await idb.del(i) } catch (e) {} buildSlotsUI(); updateRecStat(); });
+    if (del) del.addEventListener('click', async () => { stopSlot(s); s.file = ''; s.data = null; s.buf = null; try { await idb.del(dbKey(i)) } catch (e) {} buildSlotsUI(); updateRecStat(); });
     box.append(row);
   });
 }
@@ -350,7 +370,7 @@ async function loadSlotFile(i, file) {
     const data = await file.arrayBuffer();
     await decode(data); // comprueba que se puede leer
     s.data = data; s.file = file.name; s.buf = null;
-    await idb.put(i, { name: file.name, data });
+    await idb.put(dbKey(i), { name: file.name, data });
     unwarn('recload');
     if (st.on && SET.src === 'smp') await startSamples();
   } catch (e) {
@@ -359,7 +379,8 @@ async function loadSlotFile(i, file) {
   buildSlotsUI(); updateRecStat();
 }
 async function loadSlotsFromDB() {
-  for (let i = 0; i < 3; i++) { try { const v = await idb.get(i); if (v) { slots[i].data = v.data; slots[i].file = v.name; } } catch (e) {} }
+  const mine = slots;
+  for (let i = 0; i < 3; i++) { try { const v = await idb.get(dbKey(i)); if (v && slots === mine) { slots[i].data = v.data; slots[i].file = v.name; } } catch (e) {} }
   buildSlotsUI(); updateRecStat();
 }
 /* recorta el centro y cruza el final con el principio para que el bucle no "clique" */
@@ -615,19 +636,19 @@ function step(dt) {
   const thr = st.cut > 0 ? 0 : st.thr;
   if (st.mode === 'test') {
     const tq = 0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, st.rpm / RED));
-    const a = thr * 38 * Math.pow(K[st.g] / K[0], 0.9) * tq - (1 + 0.000085 * st.v * st.v) - (thr < 0.05 ? 2 + st.rpm / RED * 4 : 0) - st.brk * 35;
+    const a = thr * E.accel * Math.pow(K[st.g] / K[0], 0.9) * tq - (1 + 0.000085 * st.v * st.v) - (thr < 0.05 ? 2 + st.rpm / RED * 4 : 0) - st.brk * 35;
     st.v = Math.max(0, st.v + a * dt);
   }
   // cambio automático tipo ISR: sube con corte + crack, reduce con golpe de gas
   const w = st.v * K[st.g];
-  if (st.g < 6 && w > 3200 + st.thr * 5000 && st.cut <= 0 && st.cool <= 0) {
+  if (st.g < K.length - 1 && w > E.up[0] + st.thr * E.up[1] && st.cut <= 0 && st.cool <= 0) {
     st.g++; st.cool = 0.35;
     if (st.thr > 0.35) { st.cut = 0.075 + 0.04 * (1 - st.thr); st.shiftEv = true; }
-  } else if (st.g > 0 && st.cool <= 0 && st.v * K[st.g] < (st.thr > 0.6 ? 4300 : 1900) && st.v * K[st.g - 1] < RED - 700) {
+  } else if (st.g > 0 && st.cool <= 0 && st.v * K[st.g] < (st.thr > 0.6 ? E.kick : E.lazyDown) && st.v * K[st.g - 1] < RED - 700) {
     st.g--; st.cool = 0.35; if (st.thr < 0.3) st.blip = 0.16;
   }
   if (st.v < 1 && st.thr < 0.05) st.g = 0;
-  let target = Math.max(st.v * K[st.g], st.g === 0 ? IDLE + thr * 3800 * Math.max(0, 1 - st.v / 40) : IDLE, IDLE);
+  let target = Math.max(st.v * K[st.g], st.g === 0 ? IDLE + thr * RED * 0.45 * Math.max(0, 1 - st.v / 40) : IDLE, IDLE);
   if (st.blip > 0) target = Math.max(target, st.v * K[st.g] + 1300);
   // limitador: corta a saltos al tocar el corte
   let lim = false;
@@ -697,6 +718,22 @@ const bindSlider = (id, key, fn) => { const el = $(id), out = $(id + 'O'); el.va
 bindSlider('vol', 'vol', setVolume);
 bindSlider('sens', 'sens');
 bindSlider('pops', 'pops', () => tune({ pops: SET.pops / 100 }));
+bindSlider('turbo', 'turbo', () => { const x = engineExtras(); tune({ whistleLevel: x.whistleLevel, bovLevel: x.bovLevel }); });
+async function setEngine(name) {
+  if (!ENGINES[name]) name = 'v12';
+  SET.engine = name; save();
+  E = ENGINES[name]; K = E.K; IDLE = E.idle; RED = E.red; MAX = E.max;
+  st.g = Math.min(st.g, K.length - 1);
+  buildTach();
+  $('turboRow').hidden = name !== 'urus';
+  document.querySelector('h1').textContent = E.title; document.title = E.title;
+  document.querySelectorAll('[data-eng]').forEach(b => b.setAttribute('aria-pressed', b.dataset.eng === name));
+  applyEnginePreset();
+  initSlots(); buildSlotsUI();
+  await loadSlotsFromDB();
+  if (st.on) await applySource();
+}
+document.querySelectorAll('[data-eng]').forEach(b => b.addEventListener('click', () => setEngine(b.dataset.eng)));
 $('mix').checked = SET.mix;
 $('mix').addEventListener('change', e => { SET.mix = e.target.checked; save(); setAudioSession(); });
 const srcBtns = { syn: $('srcSyn'), smp: $('srcSmp') };
@@ -725,7 +762,7 @@ if (location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1)$/.test(location
 
 setMode(SET.mode === 'car' ? 'car' : 'test', false);
 setSrc(SET.src === 'smp' ? 'smp' : 'syn');
-loadSlotsFromDB();
+setEngine(SET.engine);
 requestAnimationFrame(loop);
 }
 </script>
